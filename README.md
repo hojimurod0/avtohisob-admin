@@ -15,8 +15,7 @@ npm run dev:mock          # backendsiz sinov rejimi
 ```bash
 npm run typecheck && npm test && npm run build   # dist/
 ```
-Prod: `VITE_API_URL=https://API_DOMAIN/api/v1 npm run build`, `dist/` ni statik server orqali bering
-(barcha yo'llar → `index.html`). Admin domenini backend `.env` dagi `ALLOWED_ORIGINS` ga qo'shing;
-iloji bo'lsa `ADMIN_ALLOWED_IPS` bilan cheklang.
+Prod: `production` branch'ga push → GitHub Actions build qilib serverga yuboradi; panel veb bilan bir manzilda `/admin/` ostida turadi
+(build `base` = `/admin/`). Qo'llanma — backend reposidagi `DEPLOY.md`. Iloji bo'lsa backend `.env` da `ADMIN_ALLOWED_IPS` bilan cheklang.
 
 `src/components`, `src/lib`, `src/api/http.ts`, `src/store/ui.tsx`, `src/styles.css` — veb ilovadan (`avtohisob-frontend`) nusxa.

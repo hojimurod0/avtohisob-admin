@@ -1,0 +1,90 @@
+name: AvtoHisob admin panel CI/CD
+
+# Serverga FAQAT `production` branch chiqadi. PR (production ga) — faqat tekshiruv.
+on:
+  push:
+    branches: [production]
+  pull_request:
+    branches: [production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Tekshiruv va build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          # API shu manzilning o'zida (nginx /api/ ni backendga uzatadi).
+          VITE_API_URL: /api/v1
+      - name: Zaif kutubxonalar (high va undan yuqori bo'lsa to'xtaydi)
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  deploy:
+    name: Serverga deploy
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: avtohisob-admin-production
+      cancel-in-progress: false
+
+    env:
+      SSH_HOST: ${{ secrets.SERVER_HOST }}
+      SSH_USER: ${{ secrets.SERVER_USER }}
+      SSH_PORT: ${{ secrets.SERVER_PORT || '22' }}
+      TARGET: ${{ secrets.ADMIN_PATH || '/var/www/avtohisob/admin' }}
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: SSH kalit
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_KEY" ]; then
+            echo "::error::SERVER_HOST, SERVER_USER, SERVER_SSH_KEY secretlari kiritilmagan (Settings → Secrets → Actions)"; exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else ssh-keyscan -p "$SSH_PORT" -T 20 "$SSH_HOST" > ~/.ssh/known_hosts; fi
+
+      # Har versiya alohida papkaga yoziladi, `current` havolasi bir zumda almashadi. Oxirgi 5 tasi saqlanadi.
+      - name: Deploy
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy -p $SSH_PORT -o BatchMode=yes -o ConnectTimeout=20 $SSH_USER@$SSH_HOST"
+          REL="releases/$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
+          tar -C dist -czf - . | $SSH "set -eu; mkdir -p '$TARGET/$REL/admin'; tar -xzf - -C '$TARGET/$REL/admin'"
+          $SSH "bash -s -- '$TARGET' '$REL'" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+          test -s "$2/admin/index.html"
+          touch "$2"
+          ln -sfn "$2" current.tmp
+          mv -Tf current.tmp current
+          ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf
+          echo "Faol versiya: $(readlink current)"
+          REMOTE
