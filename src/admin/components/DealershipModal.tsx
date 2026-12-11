@@ -97,6 +97,7 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onUnlo
     return (
       <Modal
         title="Ma’lumotlarni tahrirlash"
+        side
         onClose={onClose}
         footer={
           <>
@@ -125,6 +126,7 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onUnlo
     return (
       <Modal
         title="Parolni tiklash"
+        side
         onClose={onClose}
         footer={
           <>
@@ -149,13 +151,13 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onUnlo
 
   if (view === 'reset-done')
     return (
-      <Modal title="Yangi PIN o‘rnatildi" onClose={onClose} footer={<Button variant="ghost" onClick={onClose}>Yopish</Button>}>
+      <Modal title="Yangi PIN o‘rnatildi" side onClose={onClose} footer={<Button variant="ghost" onClick={onClose}>Yopish</Button>}>
         <CredentialsCard dealershipName={d.dealershipName} phone={d.phone} pin={pin} />
       </Modal>
     );
 
   return (
-    <Modal title={d.dealershipName} onClose={onClose} wide>
+    <Modal title={d.dealershipName} onClose={onClose} side>
       <div className="stack">
         <div className="row gap center-y wrap">
           <StatusPill d={d} />

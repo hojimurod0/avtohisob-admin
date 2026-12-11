@@ -1,26 +1,49 @@
-// Salonlar ro'yxati: kompyuterda jadval, telefonda kartalar (CSS bilan almashadi).
-import { ChevronRight } from 'lucide-react';
+// Salonlar ro'yxati: kompyuterda jadval (saralanadigan sarlavhalar), telefonda kartalar (CSS bilan almashadi).
+import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { Skeleton } from '../../components/ui';
 import { formatPhone } from '../../lib/format';
+import type { SortDir, SortKey } from '../filters';
 import { formatBytes, lastLoginText, loginLockText, subscriptionText } from '../lib';
 import type { Dealership } from '../types';
 import { PaidUntilText, StatusPill, SubscriptionBadges } from './parts';
 
-export function DealershipList({ items, onOpen }: { items: Dealership[]; onOpen: (d: Dealership) => void }) {
+interface Props {
+  items: Dealership[];
+  onOpen: (d: Dealership) => void;
+  sort: SortKey;
+  dir: SortDir;
+  onSort: (k: SortKey) => void;
+}
+
+function Th({ k, sort, dir, onSort, children, right }: { k?: SortKey; sort: SortKey; dir: SortDir; onSort: (k: SortKey) => void; children: string; right?: boolean }) {
+  if (!k) return <th className={right ? 'r' : undefined}>{children}</th>;
+  const on = sort === k;
+  return (
+    <th className={right ? 'r' : undefined} aria-sort={on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className={`admin-th${on ? ' on' : ''}`} onClick={() => onSort(k)}>
+        {children}
+        {on && (dir === 'asc' ? <ArrowUp size={14} aria-hidden /> : <ArrowDown size={14} aria-hidden />)}
+      </button>
+    </th>
+  );
+}
+
+export function DealershipList({ items, onOpen, sort, dir, onSort }: Props) {
+  const th = { sort, dir, onSort };
   return (
     <>
       <div className="card table-card admin-table">
         <table className="table">
           <thead>
             <tr>
-              <th>Salon</th>
-              <th>Telefon</th>
-              <th>Holat</th>
-              <th>Obuna</th>
-              <th className="r">Mashina</th>
-              <th className="r">Sotuv</th>
-              <th className="r">Disk</th>
-              <th>Oxirgi kirish</th>
+              <Th k="name" {...th}>Salon</Th>
+              <Th {...th}>Telefon</Th>
+              <Th {...th}>Holat</Th>
+              <Th k="paidUntil" {...th}>Obuna</Th>
+              <Th k="cars" right {...th}>Mashina</Th>
+              <Th k="storage" right {...th}>Hajmi</Th>
+              <Th k="lastLogin" {...th}>Oxirgi kirish</Th>
+              <th aria-hidden />
             </tr>
           </thead>
           <tbody>
@@ -33,17 +56,22 @@ export function DealershipList({ items, onOpen }: { items: Dealership[]; onOpen:
                 <td className="nowrap">{formatPhone(d.phone)}</td>
                 <td>
                   <StatusPill d={d} />
-                  {loginLockText(d) && <div className="t-bad small nowrap">{loginLockText(d)}</div>}
+                  {loginLockText(d) && <div className="t-bad small">Kirish bloklangan</div>}
                 </td>
                 <td className="nowrap">
                   <PaidUntilText d={d} />
                   <SubscriptionBadges d={d} />
                   {subscriptionText(d) && <div className="muted small">{subscriptionText(d)}</div>}
                 </td>
-                <td className="r">{d.carsCount}</td>
-                <td className="r">{d.salesCount}</td>
+                <td className="r">
+                  {d.carsCount}
+                  <div className="muted small">{d.salesCount} sotuv</div>
+                </td>
                 <td className="r nowrap">{formatBytes(d.storageBytes)}</td>
                 <td className="nowrap muted">{lastLoginText(d.lastLoginAt)}</td>
+                <td className="r">
+                  <ChevronRight size={18} className="muted" aria-hidden />
+                </td>
               </tr>
             ))}
           </tbody>

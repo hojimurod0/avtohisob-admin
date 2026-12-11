@@ -145,7 +145,7 @@ export function Segmented<T extends string>({ value, onChange, items }: { value:
 // ---------- Forma maydonlari ----------
 export { DateField, Field, MoneyField, NumberField, PhoneField, PlateField, TextField, useDateErrors } from './formFields';
 
-export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, footer, wide, side }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; side?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -159,8 +159,8 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
     };
   }, [onClose]);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={cx('modal', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title}>
+    <div className={cx('overlay', side && 'side')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className={cx('modal', wide && 'wide', side && 'side')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <IconButton label="Yopish" onClick={onClose}>

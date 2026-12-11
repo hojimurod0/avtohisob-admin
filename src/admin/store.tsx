@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorText } from '../api/http';
 import { adminTokenStore, createAdminApi } from './api';
-import type { AdminApi, AdminStats, Dealership, DealershipFilter, DealershipPage, DealershipPatch, NewDealership, SubscriptionTerm } from './types';
+import type { AdminApi, AdminStats, Dealership, DealershipPatch, NewDealership, SubscriptionTerm } from './types';
 
 interface AdminSession {
   api: AdminApi;
@@ -40,32 +40,34 @@ export function useAdmin(): AdminSession {
   return v;
 }
 
-/** Salonlar ro'yxati, statistika va ular ustidagi amallar. */
-export function useDealerships(search: string, status: DealershipFilter) {
+const MAX_PAGES = 50;
+
+/** Barcha salonlar (sahifalab yuklanadi — API o'zgarmagan), statistika va ular ustidagi amallar. Filtr/saralash mijoz tomonida. */
+export function useDealerships() {
   const { api } = useAdmin();
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<DealershipPage | null>(null);
+  const [items, setItems] = useState<Dealership[] | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
-
-  // Filtr o'zgarsa — birinchi sahifaga.
-  useEffect(() => setPage(1), [search, status]);
 
   const loadList = useCallback(async () => {
     const my = ++seq.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.list({ search, status, page });
-      if (my === seq.current) setData(res);
+      const first = await api.list({ search: '', status: 'all', page: 1 });
+      let all = first.items;
+      for (let p = 2; p <= Math.min(first.totalPages, MAX_PAGES); p++) {
+        all = all.concat((await api.list({ search: '', status: 'all', page: p })).items);
+      }
+      if (my === seq.current) setItems(all);
     } catch (e) {
       if (my === seq.current) setError(errorText(e));
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [api, search, status, page]);
+  }, [api]);
 
   const loadStats = useCallback(() => {
     api.stats().then(setStats, () => undefined);
@@ -81,7 +83,7 @@ export function useDealerships(search: string, status: DealershipFilter) {
     void loadList();
   }, [loadList, loadStats]);
 
-  const replace = (d: Dealership) => setData((cur) => (cur ? { ...cur, items: cur.items.map((x) => (x.id === d.id ? d : x)) } : cur));
+  const replace = (d: Dealership) => setItems((cur) => (cur ? cur.map((x) => (x.id === d.id ? d : x)) : cur));
 
   const update = useCallback(
     async (id: string, patch: DealershipPatch) => {
@@ -118,11 +120,26 @@ export function useDealerships(search: string, status: DealershipFilter) {
   const unlockLogin = useCallback(
     async (id: string) => {
       await api.unlockLogin(id);
-      setData((cur) => (cur ? { ...cur, items: cur.items.map((x) => (x.id === id ? { ...x, lockedUntil: null, failedAttempts: 0 } : x)) } : cur));
+      setItems((cur) => (cur ? cur.map((x) => (x.id === id ? { ...x, lockedUntil: null, failedAttempts: 0 } : x)) : cur));
       void loadList();
     },
     [api, loadList],
   );
 
-  return { data, stats, loading, error, page, setPage, reload, update, extend, create, resetPassword, unlockLogin };
+  return { items, stats, loading, error, reload, update, extend, create, resetPassword, unlockLogin };
+}
+
+type DealershipsCtx = ReturnType<typeof useDealerships>;
+const DataCtx = createContext<DealershipsCtx | null>(null);
+
+/** Menyudagi sahifalar bitta ma'lumotni baham ko'radi (sahifa almashganda qayta yuklanmaydi). */
+export function DealershipsProvider({ children }: { children: ReactNode }) {
+  const v = useDealerships();
+  return <DataCtx.Provider value={v}>{children}</DataCtx.Provider>;
+}
+
+export function useDealershipsData(): DealershipsCtx {
+  const v = useContext(DataCtx);
+  if (!v) throw new Error('DealershipsProvider topilmadi');
+  return v;
 }
