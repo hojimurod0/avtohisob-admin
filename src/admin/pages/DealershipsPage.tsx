@@ -12,7 +12,7 @@ export default function DealershipsPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<DealershipFilter>('all');
   const q = useDebounced(search, 350);
-  const { data, stats, loading, error, page, setPage, reload, update, extend, create, resetPassword } = useDealerships(q, status);
+  const { data, stats, loading, error, page, setPage, reload, update, extend, create, resetPassword, unlockLogin } = useDealerships(q, status);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -81,7 +81,7 @@ export default function DealershipsPage() {
         </div>
       )}
 
-      {open && <DealershipModal key={open.id} d={open} onUpdate={update} onExtend={extend} onResetPassword={resetPassword} onClose={closeDetail} />}
+      {open && <DealershipModal key={open.id} d={open} onUpdate={update} onExtend={extend} onResetPassword={resetPassword} onUnlockLogin={unlockLogin} onClose={closeDetail} />}
       {creating && <CreateDealershipModal onCreate={create} onClose={closeCreate} />}
     </div>
   );

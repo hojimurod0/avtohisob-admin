@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorText } from '../api/http';
 import { adminTokenStore, createAdminApi } from './api';
-import type { AdminApi, AdminStats, Dealership, DealershipFilter, DealershipPage, DealershipPatch, NewDealership } from './types';
+import type { AdminApi, AdminStats, Dealership, DealershipFilter, DealershipPage, DealershipPatch, NewDealership, SubscriptionTerm } from './types';
 
 interface AdminSession {
   api: AdminApi;
@@ -94,8 +94,8 @@ export function useDealerships(search: string, status: DealershipFilter) {
   );
 
   const extend = useCallback(
-    async (id: string, months: number, price: number) => {
-      const d = await api.extend(id, months, price);
+    async (id: string, term: SubscriptionTerm, price: number) => {
+      const d = await api.extend(id, term, price);
       replace(d);
       loadStats();
       return d;
@@ -114,5 +114,15 @@ export function useDealerships(search: string, status: DealershipFilter) {
 
   const resetPassword = useCallback((id: string, pin: string) => api.resetPassword(id, pin), [api]);
 
-  return { data, stats, loading, error, page, setPage, reload, update, extend, create, resetPassword };
+  // Server faqat `{ ok: true }` qaytaradi: blok darhol olib tashlanadi, keyin ro'yxat serverdan qayta o'qiladi.
+  const unlockLogin = useCallback(
+    async (id: string) => {
+      await api.unlockLogin(id);
+      setData((cur) => (cur ? { ...cur, items: cur.items.map((x) => (x.id === id ? { ...x, lockedUntil: null, failedAttempts: 0 } : x)) } : cur));
+      void loadList();
+    },
+    [api, loadList],
+  );
+
+  return { data, stats, loading, error, page, setPage, reload, update, extend, create, resetPassword, unlockLogin };
 }

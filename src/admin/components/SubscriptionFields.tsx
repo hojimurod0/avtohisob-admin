@@ -1,39 +1,70 @@
-// A-1: obuna maydonlari — "Necha oy" va "Narx ($)" (yangi salon va uzaytirish uchun bir xil).
-import { cx } from '../../lib/format';
-import { MoneyField, NumberField } from '../../components/ui';
-import { addMonths, SUB_MONTHS_MAX, uzDate } from '../lib';
+// A-1: obuna muddati — "1 hafta bepul / 1 oy / 1 yil / Qo'lda" + narx (yangi salon va uzaytirish uchun bir xil).
+import { useState } from 'react';
+import { DateField, Field, MoneyField, Segmented } from '../../components/ui';
+import { addDays, subscriptionErrors, termEnd, termOf, todayIso, uzDate, type SubPreset } from '../lib';
+import type { SubscriptionTerm } from '../types';
 
-const QUICK_MONTHS = [1, 3, 6, 12];
+const PRESETS: { value: SubPreset; label: string }[] = [
+  { value: 'trial', label: '1 hafta bepul' },
+  { value: 'month', label: '1 oy' },
+  { value: 'year', label: '1 yil' },
+  { value: 'manual', label: 'Qo‘lda' },
+];
+
+/** Forma holati: preset, qo'lda sana, narx; undan muddat va xatolar hisoblanadi. */
+export function useSubscriptionForm() {
+  const [preset, setPreset] = useState<SubPreset | null>(null);
+  const [until, setUntil] = useState('');
+  const [price, setPrice] = useState<number | null>(null);
+  const term: SubscriptionTerm | null = termOf(preset, until);
+  const errors = subscriptionErrors(term, price);
+  return {
+    preset,
+    until,
+    price,
+    term,
+    errors,
+    valid: !errors.term && !errors.price && price !== null,
+    pick(p: SubPreset) {
+      setPreset(p);
+      if (p === 'trial') setPrice(0); // 1 hafta bepul — narx 0 (xohlasa o'zgartiradi)
+    },
+    setUntil,
+    setPrice,
+    reset() {
+      setPreset(null);
+      setUntil('');
+      setPrice(null);
+    },
+  };
+}
+
+export type SubscriptionForm = ReturnType<typeof useSubscriptionForm>;
 
 interface Props {
-  months: number;
-  onMonths: (m: number) => void;
-  /** null — narx hali kiritilmagan. */
-  price: number | null;
-  onPrice: (p: number) => void;
-  errors: { months: string | null; price: string | null };
+  form: SubscriptionForm;
+  /** Xatolar faqat "Saqlash" bosilgandan keyin ko'rsatiladi. */
+  showErrors: boolean;
   /** Muddat qaysi sanadan hisoblanadi ("YYYY-MM-DD"). */
   base: string;
 }
 
-export function SubscriptionFields({ months, onMonths, price, onPrice, errors, base }: Props) {
-  const valid = months >= 1 && months <= SUB_MONTHS_MAX;
+export function SubscriptionFields({ form, showErrors, base }: Props) {
+  const { preset, term, errors } = form;
+  const termErr = showErrors ? errors.term : null;
+  const end = term && !errors.term ? termEnd(base, term) : null;
   return (
     <div className="stack-s">
-      <div className="preset-chips" role="group" aria-label="Tez tanlash">
-        {QUICK_MONTHS.map((m) => (
-          <button key={m} type="button" className={cx('chip', months === m && 'active')} onClick={() => onMonths(m)}>
-            {m === 12 ? '1 yil' : `${m} oy`}
-          </button>
-        ))}
-      </div>
+      <Field label="Muddat" required error={preset === 'manual' ? null : termErr}>
+        <Segmented value={(preset ?? '') as SubPreset} onChange={form.pick} items={PRESETS} />
+      </Field>
       <div className="form-row">
-        <NumberField label="Necha oy" required value={months} onChange={onMonths} max={SUB_MONTHS_MAX} error={errors.months} placeholder="12" />
-        <MoneyField label="Narx ($)" required value={price ?? 0} onChange={onPrice} error={errors.price} hint="Shu muddat uchun kelishilgan umumiy summa" />
+        {preset === 'manual' && <DateField label="Tugash sanasi" required value={form.until} onChange={form.setUntil} min={addDays(todayIso(), 1)} error={termErr} hint="Shu kun oxirigacha amal qiladi" />}
+        <MoneyField label="Narx ($)" required value={form.price ?? 0} onChange={form.setPrice} error={showErrors ? errors.price : null} hint={preset === 'trial' ? 'Bepul sinov — 0' : 'Shu muddat uchun kelishilgan umumiy summa'} />
       </div>
-      {valid && (
-        <div className="muted small">
-          Muddat: {uzDate(base)} → <b>{uzDate(addMonths(base, months))}</b> gacha
+      {end && (
+        <div className="muted small" data-testid="sub-preview">
+          Muddat: {uzDate(base)} → <b>{uzDate(end)}</b> gacha
         </div>
       )}
     </div>

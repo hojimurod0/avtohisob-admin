@@ -5,7 +5,7 @@ import { Banner, Button, Field, Pill, Stat, StatsGroupSkeleton } from '../../com
 import { formatPhone } from '../../lib/format';
 import { copyText, telegramShareHref } from '../../lib/texts';
 import { useUi } from '../../store/ui';
-import { credentialsText, displayStatus, formatBytes, randomPin, siteUrl, uzDate } from '../lib';
+import { credentialsText, displayStatus, expiryBadge, formatBytes, isTrial, randomPin, siteUrl, uzDate } from '../lib';
 import type { AdminStats, Dealership } from '../types';
 
 export function StatusPill({ d }: { d: Pick<Dealership, 'status' | 'paidUntil'> }) {
@@ -18,6 +18,18 @@ export function StatusPill({ d }: { d: Pick<Dealership, 'status' | 'paidUntil'> 
 export function PaidUntilText({ d }: { d: Pick<Dealership, 'status' | 'paidUntil'> }) {
   if (!d.paidUntil) return <span className="muted">Muddatsiz</span>;
   return <span className={displayStatus(d) === 'expired' ? 't-warn' : undefined}>{uzDate(d.paidUntil)} gacha</span>;
+}
+
+/** Obuna belgilari: "Sinov", "Muddati tugagan" yoki "N kun qoldi" (7 kun va kam). */
+export function SubscriptionBadges({ d }: { d: Pick<Dealership, 'status' | 'paidUntil' | 'subscriptionKind'> }) {
+  const exp = expiryBadge(d);
+  if (!isTrial(d) && !exp) return null;
+  return (
+    <span className="sub-badges">
+      {isTrial(d) && <Pill tone="accent">Sinov</Pill>}
+      {exp && <Pill tone={exp.tone}>{exp.text}</Pill>}
+    </span>
+  );
 }
 
 export function StatsRow({ stats }: { stats: AdminStats | null }) {

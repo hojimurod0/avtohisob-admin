@@ -1,26 +1,27 @@
-// Bitta salon: ma'lumotlar va amallar (obuna, nomini tahrirlash, parolni tiklash, bloklash).
+// Bitta salon: ma'lumotlar va amallar (obuna, nomini tahrirlash, parolni tiklash, kirish blokini ochish, bloklash).
 import { useState } from 'react';
 import { Ban, CalendarClock, KeyRound, LockOpen, Pencil } from 'lucide-react';
 import { errorText } from '../../api/http';
 import { Banner, Button, DateField, KV, Modal, TextField } from '../../components/ui';
 import { formatPhone } from '../../lib/format';
 import { useUi } from '../../store/ui';
-import { extendBase, formatBytes, lastLoginText, randomPin, subscriptionErrors, subscriptionText, todayIso, uzDate } from '../lib';
-import type { Dealership, DealershipPatch } from '../types';
-import { CredentialsCard, isPin, PaidUntilText, PinField, StatusPill } from './parts';
-import { SubscriptionFields } from './SubscriptionFields';
+import { extendBase, formatBytes, lastLoginText, loginLockText, randomPin, subscriptionText, todayIso, uzDate } from '../lib';
+import type { Dealership, DealershipPatch, SubscriptionTerm } from '../types';
+import { CredentialsCard, isPin, PaidUntilText, PinField, StatusPill, SubscriptionBadges } from './parts';
+import { SubscriptionFields, useSubscriptionForm } from './SubscriptionFields';
 
 type View = 'main' | 'edit' | 'reset' | 'reset-done';
 
 interface Props {
   d: Dealership;
   onUpdate: (id: string, patch: DealershipPatch) => Promise<Dealership>;
-  onExtend: (id: string, months: number, price: number) => Promise<Dealership>;
+  onExtend: (id: string, term: SubscriptionTerm, price: number) => Promise<Dealership>;
   onResetPassword: (id: string, pin: string) => Promise<void>;
+  onUnlockLogin: (id: string) => Promise<void>;
   onClose: () => void;
 }
 
-export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onClose }: Props) {
+export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onUnlockLogin, onClose }: Props) {
   const { toast, confirm } = useUi();
   const [view, setView] = useState<View>('main');
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,18 +45,17 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onClos
   // ----- Obuna -----
   const [date, setDate] = useState(d.paidUntil ?? '');
   const base = extendBase(d.paidUntil);
-  // A-1: uzaytirish — oy + narx (server muddatni hozirgi `paid_until` dan qo'shadi va AuditLog ga yozadi).
-  const [months, setMonths] = useState(0);
-  const [price, setPrice] = useState<number | null>(null);
+  // A-1: uzaytirish — preset yoki qo'lda sana + narx (server muddatni hisoblaydi va AuditLog ga yozadi).
+  const sub = useSubscriptionForm();
   const [subTouched, setSubTouched] = useState(false);
-  const subErrs = subscriptionErrors(months, price);
   async function extend() {
     setSubTouched(true);
-    if (subErrs.months || subErrs.price || price === null) return;
-    const ok = await run('extend', () => onExtend(d.id, months, price).then((n) => setDate(n.paidUntil ?? '')), `Obuna ${months} oyga uzaytirildi`);
+    if (!sub.valid || !sub.term) return;
+    const term = sub.term;
+    const okText = 'until' in term ? `Obuna ${uzDate(term.until)} gacha uzaytirildi` : 'days' in term ? `Sinov ${term.days} kunga berildi` : `Obuna ${term.months} oyga uzaytirildi`;
+    const ok = await run('extend', () => onExtend(d.id, term, sub.price!).then((n) => setDate(n.paidUntil ?? '')), okText);
     if (ok) {
-      setMonths(0);
-      setPrice(null);
+      sub.reset();
       setSubTouched(false);
     }
   }
@@ -72,6 +72,17 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onClos
         : { title: 'Blokdan chiqarish?', message: `«${d.dealershipName}» yana tizimdan foydalana oladi.`, confirmLabel: 'Blokdan chiqarish' },
     );
     if (ok) await run('block', () => onUpdate(d.id, { status: blocking ? 'blocked' : 'active' }), blocking ? 'Salon bloklandi' : 'Salon blokdan chiqarildi');
+  }
+
+  // ----- Kirish bloki (raqamga ko'p xato PIN) -----
+  const lockText = loginLockText(d);
+  async function unlockLogin() {
+    const ok = await confirm({
+      title: 'Kirish blokini ochish?',
+      message: `«${d.dealershipName}» egasi (${formatPhone(d.phone)}) yana PIN bilan kira oladi. PIN o‘zgarmaydi, ochiq sessiyalar yopilmaydi.`,
+      confirmLabel: 'Blokni ochish',
+    });
+    if (ok) await run('unlock', () => onUnlockLogin(d.id), 'Kirish bloki ochildi');
   }
 
   // ----- Tahrirlash -----
@@ -157,7 +168,7 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onClos
 
         <div className="admin-kv">
           <KV k="Telefon (login)" v={formatPhone(d.phone)} />
-          <KV k="Obuna" v={<PaidUntilText d={d} />} />
+          <KV k="Obuna" v={<><PaidUntilText d={d} /> <SubscriptionBadges d={d} /></>} />
           <KV k="Oxirgi obuna" v={last ? `${last}${d.subscriptionAt ? ` · ${uzDate(d.subscriptionAt)}` : ''}` : '—'} />
           <KV k="Mashinalar / sotuvlar" v={`${d.carsCount} / ${d.salesCount}`} />
           <KV k="Disk" v={formatBytes(d.storageBytes)} />
@@ -165,20 +176,27 @@ export function DealershipModal({ d, onUpdate, onExtend, onResetPassword, onClos
           <KV k="Ochilgan" v={uzDate(d.createdAt)} />
         </div>
 
+        {lockText && (
+          <Banner
+            tone="warn"
+            action={
+              <Button size="sm" variant="outline" icon={<LockOpen size={16} />} loading={busy === 'unlock'} disabled={!!busy} onClick={() => void unlockLogin()}>
+                Blokni ochish
+              </Button>
+            }
+          >
+            <b>{lockText}</b>
+            <div className="small">Egasining raqamiga ko‘p marta noto‘g‘ri PIN kiritilgan. Ilgari kirgan qurilmalari ishlashda davom etadi, yangi qurilmadan esa kira olmaydi.</div>
+          </Banner>
+        )}
+
         {error && <Banner tone="bad">{error}</Banner>}
 
         <section className="admin-section">
           <h3>
             <CalendarClock size={18} /> Obuna muddati
           </h3>
-          <SubscriptionFields
-            months={months}
-            onMonths={setMonths}
-            price={price}
-            onPrice={setPrice}
-            errors={subTouched ? subErrs : { months: null, price: null }}
-            base={base}
-          />
+          <SubscriptionFields form={sub} showErrors={subTouched} base={base} />
           <Button loading={busy === 'extend'} disabled={!!busy} onClick={() => void extend()}>
             Uzaytirish
           </Button>

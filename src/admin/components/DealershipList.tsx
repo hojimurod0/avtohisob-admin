@@ -2,9 +2,9 @@
 import { ChevronRight } from 'lucide-react';
 import { Skeleton } from '../../components/ui';
 import { formatPhone } from '../../lib/format';
-import { formatBytes, lastLoginText, subscriptionText } from '../lib';
+import { formatBytes, lastLoginText, loginLockText, subscriptionText } from '../lib';
 import type { Dealership } from '../types';
-import { PaidUntilText, StatusPill } from './parts';
+import { PaidUntilText, StatusPill, SubscriptionBadges } from './parts';
 
 export function DealershipList({ items, onOpen }: { items: Dealership[]; onOpen: (d: Dealership) => void }) {
   return (
@@ -33,9 +33,11 @@ export function DealershipList({ items, onOpen }: { items: Dealership[]; onOpen:
                 <td className="nowrap">{formatPhone(d.phone)}</td>
                 <td>
                   <StatusPill d={d} />
+                  {loginLockText(d) && <div className="t-bad small nowrap">{loginLockText(d)}</div>}
                 </td>
                 <td className="nowrap">
                   <PaidUntilText d={d} />
+                  <SubscriptionBadges d={d} />
                   {subscriptionText(d) && <div className="muted small">{subscriptionText(d)}</div>}
                 </td>
                 <td className="r">{d.carsCount}</td>
@@ -62,8 +64,9 @@ export function DealershipList({ items, onOpen }: { items: Dealership[]; onOpen:
               <ChevronRight size={18} className="muted" aria-hidden />
             </div>
             <div className="admin-card-meta">
+              {loginLockText(d) && <span className="t-bad">{loginLockText(d)}</span>}
               <span>
-                <PaidUntilText d={d} />
+                <PaidUntilText d={d} /> <SubscriptionBadges d={d} />
                 {subscriptionText(d) && <span className="muted"> · {subscriptionText(d)}</span>}
               </span>
               <span>

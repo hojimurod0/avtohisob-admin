@@ -2,21 +2,19 @@
 import { useState, type FormEvent } from 'react';
 import { errorText } from '../../api/http';
 import { Banner, Button, Modal, PhoneField, TextField } from '../../components/ui';
-import { formatMoney, isValidPhone, toApiPhone } from '../../lib/format';
-import { randomPin, subscriptionErrors, todayIso } from '../lib';
+import { isValidPhone, toApiPhone } from '../../lib/format';
+import { randomPin, subscriptionText, todayIso } from '../lib';
 import type { Dealership, NewDealership } from '../types';
 import { CredentialsCard, isPin, PaidUntilText, PinField } from './parts';
-import { SubscriptionFields } from './SubscriptionFields';
+import { SubscriptionFields, useSubscriptionForm } from './SubscriptionFields';
 
 export function CreateDealershipModal({ onCreate, onClose }: { onCreate: (n: NewDealership) => Promise<Dealership>; onClose: () => void }) {
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState(() => randomPin());
-  // A-1: obuna oyi va narxi majburiy (server ham 400 qaytaradi).
-  const [months, setMonths] = useState(0);
-  const [price, setPrice] = useState<number | null>(null);
-  const subErrs = subscriptionErrors(months, price);
+  // A-1: obuna muddati (preset yoki qo'lda sana) va narx majburiy (server ham 400 qaytaradi).
+  const sub = useSubscriptionForm();
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,17 +25,16 @@ export function CreateDealershipModal({ onCreate, onClose }: { onCreate: (n: New
     owner: touched && owner.trim().length < 2 ? 'Egasining ismini kiriting' : null,
     phone: touched && !isValidPhone(phone) ? 'Telefon raqamini to‘liq kiriting' : null,
     pin: touched && !isPin(pin) ? 'PIN 4 ta raqam bo‘lishi kerak' : null,
-    sub: touched ? subErrs : { months: null, price: null },
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (name.trim().length < 2 || owner.trim().length < 2 || !isValidPhone(phone) || !isPin(pin) || subErrs.months || subErrs.price || price === null) return;
+    if (name.trim().length < 2 || owner.trim().length < 2 || !isValidPhone(phone) || !isPin(pin) || !sub.valid || !sub.term) return;
     setBusy(true);
     setError(null);
     try {
-      const d = await onCreate({ dealershipName: name.trim(), ownerName: owner.trim(), phone: toApiPhone(phone), password: pin, months, price });
+      const d = await onCreate({ dealershipName: name.trim(), ownerName: owner.trim(), phone: toApiPhone(phone), password: pin, term: sub.term, price: sub.price! });
       setCreated({ d, pin });
     } catch (err) {
       setError(errorText(err));
@@ -54,7 +51,7 @@ export function CreateDealershipModal({ onCreate, onClose }: { onCreate: (n: New
         </p>
         <p className="muted small">
           Obuna: <PaidUntilText d={created.d} />
-          {created.d.subscriptionMonths != null && ` · ${created.d.subscriptionMonths} oy · ${formatMoney(created.d.subscriptionPrice ?? 0)}`}
+          {subscriptionText(created.d) && ` · ${subscriptionText(created.d)}`}
         </p>
         <CredentialsCard dealershipName={created.d.dealershipName} phone={created.d.phone || toApiPhone(phone)} pin={created.pin} />
       </Modal>
@@ -81,7 +78,7 @@ export function CreateDealershipModal({ onCreate, onClose }: { onCreate: (n: New
         <PhoneField label="Telefon (login)" required value={phone} onChange={setPhone} error={errs.phone} />
         <PinField value={pin} onChange={setPin} error={errs.pin} />
         <div className="form-section">Obuna</div>
-        <SubscriptionFields months={months} onMonths={setMonths} price={price} onPrice={setPrice} errors={errs.sub} base={todayIso()} />
+        <SubscriptionFields form={sub} showErrors={touched} base={todayIso()} />
         {error && <Banner tone="bad">{error}</Banner>}
       </form>
     </Modal>

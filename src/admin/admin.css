@@ -75,3 +75,8 @@
   .admin .page-header .header-actions .btn:first-child { flex: 0 0 44px; }
   .admin .page-header .header-actions .btn:last-child { flex: 1; }
 }
+
+/* Obuna belgilari: Sinov / Muddati tugagan / N kun qoldi */
+.sub-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.sub-badges .pill { font-size: 12.5px; padding: 1px 8px; }
+.admin-table td .sub-badges { display: flex; margin: 3px 0 0; }

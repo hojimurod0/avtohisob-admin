@@ -3,7 +3,7 @@
 import { API_URL, IS_MOCK } from '../api';
 import { AppError, httpRequest, listOf, mapOf } from '../api/http';
 import { createMockAdminApi } from './mock';
-import type { AdminApi, AdminStats, Dealership, DealershipPage, DealershipPatch, DealershipQuery, NewDealership } from './types';
+import type { AdminApi, AdminStats, Dealership, DealershipPage, DealershipPatch, DealershipQuery, NewDealership, SubscriptionKind, SubscriptionTerm } from './types';
 
 type Json = Record<string, unknown>;
 
@@ -52,6 +52,18 @@ const str = (v: unknown) => (v == null ? '' : String(v));
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : null);
 
+function subKind(j: Json): SubscriptionKind | null {
+  const k = j.subscription_kind;
+  if (k === 'trial' || k === 'months' || k === 'manual') return k;
+  // Eski server / eski salon: kind yo'q — oylar bo'lsa "oylar".
+  return j.subscription_months == null ? null : 'months';
+}
+
+/** Muddat → so'rov maydoni (aynan bittasi). */
+export function termBody(t: SubscriptionTerm): Json {
+  return 'months' in t ? { months: t.months } : 'days' in t ? { days: t.days } : { until: t.until };
+}
+
 export function toDealership(j: Json): Dealership {
   return {
     id: str(j.id),
@@ -68,6 +80,11 @@ export function toDealership(j: Json): Dealership {
     subscriptionMonths: j.subscription_months == null ? null : num(j.subscription_months),
     subscriptionPrice: j.subscription_price == null ? null : num(j.subscription_price),
     subscriptionAt: j.subscription_at ? String(j.subscription_at) : null,
+    subscriptionKind: subKind(j),
+    subscriptionDays: j.subscription_days == null ? null : num(j.subscription_days),
+    subscriptionUntil: dateOnly(j.subscription_until),
+    lockedUntil: j.locked_until ? String(j.locked_until) : null,
+    failedAttempts: num(j.failed_attempts),
   };
 }
 
@@ -148,7 +165,7 @@ function createRemoteAdminApi(baseUrl: string, onUnauthorized: () => void): Admi
           owner_name: d.ownerName,
           phone: d.phone,
           password: d.password,
-          months: d.months,
+          ...termBody(d.term),
           price: d.price,
         });
         return toDealership(mapOf(res));
@@ -160,11 +177,14 @@ function createRemoteAdminApi(baseUrl: string, onUnauthorized: () => void): Admi
     async update(id, patch) {
       return toDealership(mapOf(await request('PATCH', `/dealerships/${encodeURIComponent(id)}`, patchBody(patch))));
     },
-    async extend(id, months, price) {
-      return toDealership(mapOf(await request('POST', `/dealerships/${encodeURIComponent(id)}/subscription`, { months, price })));
+    async extend(id, term, price) {
+      return toDealership(mapOf(await request('POST', `/dealerships/${encodeURIComponent(id)}/subscription`, { ...termBody(term), price })));
     },
     async resetPassword(id, password) {
       await request('POST', `/dealerships/${encodeURIComponent(id)}/reset-password`, { password });
+    },
+    async unlockLogin(id) {
+      await request('POST', `/dealerships/${encodeURIComponent(id)}/unlock`);
     },
   };
 }
